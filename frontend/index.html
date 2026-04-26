@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Code Crawler</title>
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+
+  <!-- Cytoscape.js -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/cytoscape/3.28.1/cytoscape.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/cytoscape-cose-bilkent@4.1.0/cytoscape-cose-bilkent.js"></script>
+
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<div id="app">
+
+  <!-- ─── Header ──────────────────────────────────────────────────────────── -->
+  <header>
+    <h1>⬡ Code Crawler</h1>
+    <div class="header-spacer"></div>
+    <button class="btn btn-secondary" id="btn-refresh" title="Reload graph from server">↻ Reload Graph</button>
+  </header>
+
+  <!-- ─── Main Area ──────────────────────────────────────────────────────── -->
+  <div id="main-area">
+
+    <!-- ─── Left Panel ───────────────────────────────────────────────────── -->
+    <div id="left-panel">
+
+      <!-- Parse Controls -->
+      <div class="panel-section">
+        <h2>Parse Codebase</h2>
+        <div class="input-group">
+          <label for="path-input">Directory Path</label>
+          <input type="text" id="path-input" placeholder="/path/to/your/project" />
+          <button class="btn btn-secondary btn-full" id="btn-load-directories" type="button">
+            Load Directories
+          </button>
+
+          <label>Include Directories (optional)</label>
+          <div id="include-directories" class="include-tree-box">
+            <div style="color:var(--text-dim);">Load directories to choose specific folders.</div>
+          </div>
+          <div class="field-note">Tip: expand folders and pick only the areas you want parsed.</div>
+
+          <label for="exclude-input">Exclude Folders (names or paths, comma-separated)</label>
+          <input type="text" id="exclude-input" placeholder="__pycache__, venv, src/generated, tests/fixtures" />
+
+          <label for="lang-select">Language</label>
+          <select id="lang-select">
+            <option value="python">Python</option>
+            <option value="java">Java</option>
+          </select>
+
+          <button class="btn btn-primary btn-full" id="btn-parse">
+            <span id="parse-btn-text">▶ Parse</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Traversal Mode -->
+      <div class="panel-section">
+        <h2>Traversal Mode</h2>
+        <div class="mode-group">
+          <div class="mode-btn active" data-mode="forward" title="Show outgoing edges only">→ Forward</div>
+          <div class="mode-btn" data-mode="backward" title="Show incoming edges only">← Backward</div>
+          <div class="mode-btn" data-mode="custom" title="Ctrl+click to multi-select">✦ Custom</div>
+        </div>
+        <div class="mode-help">
+          <strong>Forward:</strong> outgoing edges<br>
+          <strong>Backward:</strong> incoming edges<br>
+          <strong>Custom:</strong> Ctrl+click to multi-select
+        </div>
+      </div>
+
+      <!-- Legend -->
+      <div class="panel-section">
+        <h2>Legend</h2>
+        <div class="legend-grid">
+          <div class="legend-item">
+            <div class="legend-dot" style="background:var(--fn-color);"></div>
+            <span>Function (oval)</span>
+          </div>
+          <div class="legend-item">
+            <div class="legend-dot legend-shape-rect" style="background:var(--class-color);"></div>
+            <span>Class (rectangle)</span>
+          </div>
+          <div class="legend-item">
+            <div class="legend-dot legend-shape-diamond" style="background:var(--iface-color);"></div>
+            <span>Interface (diamond)</span>
+          </div>
+          <div class="legend-item" style="margin-top:4px">
+            <div class="legend-edge" style="background:var(--calls-color);"></div>
+            <span>calls</span>
+          </div>
+          <div class="legend-item">
+            <div class="legend-edge" style="background:var(--inherits-color);"></div>
+            <span>inherits</span>
+          </div>
+          <div class="legend-item">
+            <div class="legend-edge" style="background:var(--implements-color);"></div>
+            <span>implements</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Export -->
+      <div class="panel-section" id="export-panel">
+        <h2>Export Selected</h2>
+        <div id="selected-list"></div>
+        <div class="button-row">
+          <button class="btn btn-secondary" id="btn-clear-sel">Clear</button>
+          <button class="btn btn-primary" id="btn-export">Export</button>
+        </div>
+      </div>
+
+      <!-- Status -->
+      <div id="status-bar">
+        <span class="status-info" id="status-text">Ready. Enter a path and parse.</span>
+      </div>
+
+    </div><!-- /left-panel -->
+
+    <!-- ─── Graph Canvas ──────────────────────────────────────────────────── -->
+    <div id="graph-wrapper">
+      <div id="cy"></div>
+
+      <!-- Floating graph controls -->
+      <div id="graph-controls">
+        <button class="btn btn-secondary" id="btn-fit" title="Fit all nodes">⊡ Fit</button>
+        <button class="btn btn-secondary" id="btn-zoom-in" title="Zoom in">＋</button>
+        <button class="btn btn-secondary" id="btn-zoom-out" title="Zoom out">－</button>
+      </div>
+    </div>
+
+    <!-- ─── Right Panel (Entity Detail) ──────────────────────────────────── -->
+    <div id="right-panel" class="hidden">
+      <div id="detail-header">
+        <h2 id="detail-name">—</h2>
+        <span class="type-badge" id="detail-badge">—</span>
+      </div>
+      <div id="code-container">
+        <div class="code-section">
+          <div class="code-section-title">Selected Node</div>
+          <pre id="code-block">Select a node to view its code.</pre>
+        </div>
+        <div id="related-code-section" class="code-section hidden">
+          <div id="related-code-title" class="code-section-title">Related Nodes</div>
+          <div id="related-code-list"></div>
+        </div>
+      </div>
+      <div id="detail-actions">
+        <div class="detail-file" id="detail-file">—</div>
+        <button class="btn btn-secondary btn-full" id="btn-add-selection">+ Add to Export</button>
+        <button class="btn btn-secondary btn-full" id="btn-close-detail">Close Panel</button>
+      </div>
+    </div>
+
+  </div><!-- /main-area -->
+</div><!-- /app -->
+
+<!-- Tooltip -->
+<div id="tooltip"></div>
+<!-- Toast -->
+<div id="toast"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
